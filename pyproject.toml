@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "joseph-gw"
+name = "joseph-trading-gw"
 version = "0.1.0"
 description = "Trading gateway protocols, session and plugin discovery."
 readme = "README.md"
@@ -26,7 +26,7 @@ target-version = "py311"
 
 [tool.mypy]
 strict = true
-files = ["src/joseph_gw", "plugins/bar/src/joseph_gw_bar"]
+files = ["src/joseph_trading_gw", "plugins/bar/src/joseph_trading_gw_bar"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

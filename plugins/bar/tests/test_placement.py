@@ -3,7 +3,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 
 from joseph_api.execution import OrderCommand
-from joseph_gw_bar import BarGateway
+from joseph_trading_gw_bar import BarGateway
 
 
 @dataclass

@@ -2,7 +2,7 @@ from dataclasses import replace
 from datetime import timedelta
 
 import pytest
-from joseph_gw_bar import BarGateway
+from joseph_trading_gw_bar import BarGateway
 
 from .test_placement import Bar, Feed, command
 

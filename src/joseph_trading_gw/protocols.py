@@ -3,7 +3,7 @@ from typing import Protocol, runtime_checkable
 
 from joseph_api.execution import ExecutionReport, OrderCommand
 
-GATEWAY_ENTRY_POINT_GROUP = "joseph_gw.gateways"
+GATEWAY_ENTRY_POINT_GROUP = "joseph_trading_gw.gateways"
 
 
 @runtime_checkable

@@ -3,16 +3,16 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "joseph-gw-bar"
+name = "joseph-trading-gw-bar"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = ["joseph-gw", "joseph-api @ git+https://github.com/hanzhichao2000/joseph-api.git@37b011db8b74e7e73f826fa825da68d2059ecb03"]
+dependencies = ["joseph-trading-gw", "joseph-api @ git+https://github.com/hanzhichao2000/joseph-api.git@37b011db8b74e7e73f826fa825da68d2059ecb03"]
 
-[project.entry-points."joseph_gw.gateways"]
-gw-bar = "joseph_gw_bar:BarGateway"
+[project.entry-points."joseph_trading_gw.gateways"]
+gw-bar = "joseph_trading_gw_bar:BarGateway"
 
 [tool.uv.sources]
-joseph-gw = { workspace = true }
+joseph-trading-gw = { workspace = true }
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -5,7 +5,7 @@ from typing import Any, cast
 
 from joseph_api.execution import ExecutionReport, OrderCommand
 
-from joseph_gw.protocols import GATEWAY_ENTRY_POINT_GROUP, GatewayPlugin, GatewaySession
+from joseph_trading_gw.protocols import GATEWAY_ENTRY_POINT_GROUP, GatewayPlugin, GatewaySession
 
 
 class GatewayError(Exception):
