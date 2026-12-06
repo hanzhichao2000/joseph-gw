@@ -14,6 +14,9 @@ license = { text = "Apache-2.0" }
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.17.6", "mypy>=2.4.1", "pre-commit>=3"]
 
+[tool.uv.workspace]
+members = ["plugins/bar"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
@@ -23,7 +26,7 @@ target-version = "py311"
 
 [tool.mypy]
 strict = true
-files = ["src/joseph_gw"]
+files = ["src/joseph_gw", "plugins/bar/src/joseph_gw_bar"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

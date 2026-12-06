@@ -6,6 +6,12 @@ resolution-markers = [
     "python_full_version < '3.15'",
 ]
 
+[manifest]
+members = [
+    "joseph-gw",
+    "joseph-gw-bar",
+]
+
 [[package]]
 name = "annotated-types"
 version = "0.8.0"
@@ -166,6 +172,21 @@ requires-dist = [
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.17.6" },
 ]
 provides-extras = ["dev"]
+
+[[package]]
+name = "joseph-gw-bar"
+version = "0.1.0"
+source = { editable = "plugins/bar" }
+dependencies = [
+    { name = "joseph-api" },
+    { name = "joseph-gw" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "joseph-api", git = "https://github.com/hanzhichao2000/joseph-api.git?rev=37b011db8b74e7e73f826fa825da68d2059ecb03" },
+    { name = "joseph-gw", editable = "." },
+]
 
 [[package]]
 name = "librt"

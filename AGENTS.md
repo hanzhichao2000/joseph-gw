@@ -6,23 +6,25 @@ positions and accounting belong to the order owner.
 
 ## Local checks
 
-Run from the repository root with Python 3.11 or newer. The development checks match CI.
+The root and `plugins/bar` are separate distributions in one uv workspace. Run from the repository
+root with Python 3.11 or newer. The development checks match CI.
 
 ```sh
 mkdir -p "$HOME/.cache"
 check_dir=$(mktemp -d -p "$HOME/.cache")
 joseph-dev check-keywords keywords/public-boundary.txt .
 uv lock --check
-UV_PROJECT_ENVIRONMENT="$check_dir/dev" uv sync --locked --extra dev
+UV_PROJECT_ENVIRONMENT="$check_dir/dev" uv sync --locked --all-packages --extra dev
 "$check_dir/dev/bin/pre-commit" run --all-files
-"$check_dir/dev/bin/ruff" check src tests
-"$check_dir/dev/bin/ruff" format --check src tests
+"$check_dir/dev/bin/ruff" check src tests plugins
+"$check_dir/dev/bin/ruff" format --check src tests plugins
 "$check_dir/dev/bin/mypy"
-"$check_dir/dev/bin/pytest" -q
+"$check_dir/dev/bin/pytest" -q tests plugins/bar/tests
 uv build --wheel --out-dir "$check_dir/wheels" .
+uv build --wheel --out-dir "$check_dir/wheels" plugins/bar
 python3 -m venv "$check_dir/clean"
-uv pip install --python "$check_dir/clean/bin/python" "$check_dir"/wheels/joseph_gw-*.whl
-(cd "$check_dir" && ./clean/bin/python -c 'import joseph_api, joseph_gw; assert all(hasattr(joseph_gw, n) for n in joseph_gw.__all__)')
+uv pip install --python "$check_dir/clean/bin/python" "$check_dir"/wheels/*.whl
+(cd "$check_dir" && ./clean/bin/python -c 'import joseph_gw; Feed = type("Feed", (), {"fetch": lambda self: None, "ended": True}); assert "gw-bar" in joseph_gw.discover_gateways(); assert joseph_gw.open_session("gw-bar", feed=Feed())')
 rm -rf "$check_dir"
 ```
 
