@@ -20,6 +20,9 @@ members = ["plugins/bar"]
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+joseph_trading_gw = ["py.typed"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"

@@ -29,8 +29,9 @@ class BarFeed(Protocol):
 
 
 class BarGateway:
-    """The bar gateway. The owner pushes bars, polls after each push and closes the feed to end
-    the window; it pushes at most one bar per symbol between two polls."""
+    """The bar gateway. The owner pushes the bars it holds, polls once after each batch (the bars
+    of one moment), and closes the feed to end the window; it pushes at most one bar per symbol
+    between two polls. An order waiting on another order is decided after the bars of one poll."""
 
     def __init__(
         self,

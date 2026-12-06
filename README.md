@@ -19,8 +19,8 @@ contract is `contracts/trading-gateway-protocol.md` in `joseph-docs-public`.
 The `joseph-trading-gw-bar` workspace plugin supplies `gw-bar` for bar-based execution. Its `same_close`
 timing fills at the decision bar's close (look-ahead-sensitive); `next_open` holds an order until
 the next eligible bar, including across a session boundary. Bars and window end are construction
-inputs via an owner-controlled feed; orders still held at the window end are cancelled with
-`window end`.
+inputs via an owner-controlled feed: the owner pushes the bars of one moment together and polls
+after them; orders still held at the window end are cancelled with `window end`.
 An order may name the orders that must fill first; it is placed only once they have filled at or
 before its own bar, and until then it is not placed and holds no share of the bar's participation
 budget.
