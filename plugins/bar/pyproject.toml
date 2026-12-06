@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "joseph-trading-gw-bar"
-version = "0.1.2"
+version = "0.1.3"
 requires-python = ">=3.11"
 dependencies = ["joseph-trading-gw", "joseph-api @ git+https://github.com/hanzhichao2000/joseph-api.git@f3fd16c7fb1bc301a37f276d7909de0dda58644a"]
 
