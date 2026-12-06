@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "joseph-gw"
+version = "0.1.0"
+description = "Trading gateway protocols, session and plugin discovery."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["joseph-api @ git+https://github.com/hanzhichao2000/joseph-api.git@37b011db8b74e7e73f826fa825da68d2059ecb03"]
+license = { text = "Apache-2.0" }
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.17.6", "mypy>=2.4.1", "pre-commit>=3"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.mypy]
+strict = true
+files = ["src/joseph_gw"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

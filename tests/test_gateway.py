@@ -1,0 +1,175 @@
+from datetime import date, datetime, timedelta
+from importlib.metadata import EntryPoint
+
+import pytest
+from joseph_api.execution import ExecutionReport, ExecutionReportKind, OrderCommand
+
+import joseph_gw
+from joseph_gw import GatewayError, GatewayPlugin, GatewaySession, open_session
+
+NOW = datetime(2026, 1, 1)
+
+
+def command(order_id="one", after=()):
+    return OrderCommand(
+        order_id=order_id,
+        symbol="ABC",
+        side="BUY",
+        offset="OPEN",
+        type="MARKET",
+        quantity=1,
+        timing="next_open",
+        as_of=NOW,
+        after=after,
+    )
+
+
+def report(
+    order_id="one", report_id="r1", kind=ExecutionReportKind.RECEIVED, gateway_id="fake", clock=NOW
+):
+    fill = (
+        {"price": 1, "quantity": 1, "trading_day": date(2026, 1, 1)}
+        if kind == ExecutionReportKind.FILL
+        else {}
+    )
+    return ExecutionReport(
+        order_id=order_id,
+        report_id=report_id,
+        kind=kind,
+        gateway_id=gateway_id,
+        venue_clock=clock,
+        **fill,
+    )
+
+
+class FakePlugin:
+    gateway_id = "fake"
+
+    def __init__(self):
+        self.commands = []
+        self.cancellations = []
+        self.pending = []
+
+    def submit(self, value):
+        self.commands.append(value)
+
+    def cancel(self, order_id):
+        self.cancellations.append(order_id)
+
+    def poll(self):
+        yield from self.pending
+        self.pending.clear()
+
+
+@pytest.fixture
+def setup(monkeypatch):
+    plugin = FakePlugin()
+    monkeypatch.setattr(
+        "joseph_gw.host.entry_points",
+        lambda **kwargs: [
+            EntryPoint(name="fake", value="tests.test_gateway:factory", group=kwargs["group"])
+        ],
+    )
+    monkeypatch.setattr(EntryPoint, "load", lambda self: lambda **inputs: plugin)
+    return plugin, open_session("fake")
+
+
+def test_exports():
+    assert all(hasattr(joseph_gw, name) for name in joseph_gw.__all__)
+
+
+def test_discovery_and_dispatch(setup):
+    plugin, session = setup
+    assert isinstance(plugin, GatewayPlugin)
+    assert isinstance(session, GatewaySession)
+    cmd = command()
+    assert session.submit(cmd) is None
+    assert plugin.commands == [cmd]
+    plugin.pending.extend(
+        [
+            report(),
+            report(report_id="r2", kind=ExecutionReportKind.PLACED),
+            report(report_id="r3", kind=ExecutionReportKind.FILL),
+        ]
+    )
+    assert [r.kind for r in session.reports()] == [
+        ExecutionReportKind.RECEIVED,
+        ExecutionReportKind.PLACED,
+        ExecutionReportKind.FILL,
+    ]
+    session.cancel("one")
+    assert plugin.cancellations == ["one"]
+
+
+def test_unknown_name(monkeypatch):
+    monkeypatch.setattr("joseph_gw.host.entry_points", lambda **kwargs: [])
+    with pytest.raises(GatewayError, match="missing.*installed"):
+        open_session("missing")
+
+
+def test_invalid_plugin(monkeypatch):
+    monkeypatch.setattr(
+        "joseph_gw.host.discover_gateways", lambda: {"bad": lambda **kwargs: object()}
+    )
+    with pytest.raises(GatewayError, match="bad"):
+        open_session("bad")
+
+
+def test_unknown_dependency_and_cancel(setup):
+    plugin, session = setup
+    with pytest.raises(GatewayError, match="missing"):
+        session.submit(command(after=("missing",)))
+    assert not plugin.commands
+    with pytest.raises(GatewayError, match="missing"):
+        session.cancel("missing")
+    session.submit(command())
+    session.submit(command("two", after=("one",)))
+
+
+def test_unknown_report(setup):
+    plugin, session = setup
+    plugin.pending.append(report(order_id="missing", report_id="bad-report"))
+    with pytest.raises(GatewayError, match="bad-report"):
+        list(session.reports())
+
+
+def test_foreign_gateway(setup):
+    plugin, session = setup
+    session.submit(command())
+    plugin.pending.append(report(gateway_id="foreign"))
+    with pytest.raises(GatewayError, match="foreign"):
+        list(session.reports())
+
+
+def test_clock_per_order(setup):
+    plugin, session = setup
+    session.submit(command())
+    session.submit(command("two"))
+    plugin.pending.extend(
+        [report(clock=NOW + timedelta(seconds=1)), report(order_id="two"), report(clock=NOW)]
+    )
+    with pytest.raises(GatewayError, match="clock"):
+        list(session.reports())
+
+
+def test_duplicate_and_fill_after_cancel_pass_unchanged(setup):
+    plugin, session = setup
+    session.submit(command())
+    cancel = report(kind=ExecutionReportKind.CANCEL)
+    fill = report(report_id="r2", kind=ExecutionReportKind.FILL)
+    plugin.pending.extend([cancel, cancel, fill])
+    result = list(session.reports())
+    assert result == [cancel, cancel, fill]
+    assert result[0] is result[1] is cancel
+
+
+def test_factory_inputs(monkeypatch):
+    values = {}
+
+    def factory(**kwargs):
+        values.update(kwargs)
+        return FakePlugin()
+
+    monkeypatch.setattr("joseph_gw.host.discover_gateways", lambda: {"fake": factory})
+    open_session("fake", feed=123)
+    assert values == {"feed": 123}
