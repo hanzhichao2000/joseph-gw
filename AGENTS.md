@@ -1,4 +1,4 @@
-# joseph-gw contributor instructions
+# joseph-trading-gw contributor instructions
 
 This repository owns the gateway host, session checks and plugin protocols. Discover gateways by
 entry point. Keep plugin-specific imports and fill behavior in separate plugins. Order state,
@@ -24,7 +24,7 @@ uv build --wheel --out-dir "$check_dir/wheels" .
 uv build --wheel --out-dir "$check_dir/wheels" plugins/bar
 python3 -m venv "$check_dir/clean"
 uv pip install --python "$check_dir/clean/bin/python" "$check_dir"/wheels/*.whl
-(cd "$check_dir" && ./clean/bin/python -c 'import joseph_gw; Feed = type("Feed", (), {"fetch": lambda self: None, "ended": True}); assert "gw-bar" in joseph_gw.discover_gateways(); assert joseph_gw.open_session("gw-bar", feed=Feed())')
+(cd "$check_dir" && ./clean/bin/python -c 'import joseph_trading_gw; Feed = type("Feed", (), {"fetch": lambda self: None, "ended": True}); assert "gw-bar" in joseph_trading_gw.discover_gateways(); assert joseph_trading_gw.open_session("gw-bar", feed=Feed())')
 rm -rf "$check_dir"
 ```
 

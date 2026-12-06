@@ -8,8 +8,8 @@ resolution-markers = [
 
 [manifest]
 members = [
-    "joseph-gw",
-    "joseph-gw-bar",
+    "joseph-trading-gw",
+    "joseph-trading-gw-bar",
 ]
 
 [[package]]
@@ -148,7 +148,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "joseph-gw"
+name = "joseph-trading-gw"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
@@ -174,18 +174,18 @@ requires-dist = [
 provides-extras = ["dev"]
 
 [[package]]
-name = "joseph-gw-bar"
+name = "joseph-trading-gw-bar"
 version = "0.1.0"
 source = { editable = "plugins/bar" }
 dependencies = [
     { name = "joseph-api" },
-    { name = "joseph-gw" },
+    { name = "joseph-trading-gw" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "joseph-api", git = "https://github.com/hanzhichao2000/joseph-api.git?rev=37b011db8b74e7e73f826fa825da68d2059ecb03" },
-    { name = "joseph-gw", editable = "." },
+    { name = "joseph-trading-gw", editable = "." },
 ]
 
 [[package]]

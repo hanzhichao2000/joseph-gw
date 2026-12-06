@@ -12,6 +12,7 @@ def test_plugin_import_boundary():
                 else ([node.module] if isinstance(node, ast.ImportFrom) and node.module else [])
             )
             assert all(
-                not n.startswith("joseph_") or n.split(".")[0] in {"joseph_api", "joseph_gw"}
+                not n.startswith("joseph_")
+                or n.split(".")[0] in {"joseph_api", "joseph_trading_gw"}
                 for n in names
             ), path

@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 
 from joseph_api.execution import OrderCommand
-from joseph_gw_bar import BarGateway
+from joseph_trading_gw_bar import BarGateway
 
 from .test_placement import Bar, Feed
 

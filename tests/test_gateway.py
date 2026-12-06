@@ -4,8 +4,8 @@ from importlib.metadata import EntryPoint
 import pytest
 from joseph_api.execution import ExecutionReport, ExecutionReportKind, OrderCommand
 
-import joseph_gw
-from joseph_gw import GatewayError, GatewayPlugin, GatewaySession, open_session
+import joseph_trading_gw
+from joseph_trading_gw import GatewayError, GatewayPlugin, GatewaySession, open_session
 
 NOW = datetime(2026, 1, 1)
 
@@ -65,7 +65,7 @@ class FakePlugin:
 def setup(monkeypatch):
     plugin = FakePlugin()
     monkeypatch.setattr(
-        "joseph_gw.host.entry_points",
+        "joseph_trading_gw.host.entry_points",
         lambda **kwargs: [
             EntryPoint(name="fake", value="tests.test_gateway:factory", group=kwargs["group"])
         ],
@@ -75,7 +75,7 @@ def setup(monkeypatch):
 
 
 def test_exports():
-    assert all(hasattr(joseph_gw, name) for name in joseph_gw.__all__)
+    assert all(hasattr(joseph_trading_gw, name) for name in joseph_trading_gw.__all__)
 
 
 def test_discovery_and_dispatch(setup):
@@ -102,14 +102,14 @@ def test_discovery_and_dispatch(setup):
 
 
 def test_unknown_name(monkeypatch):
-    monkeypatch.setattr("joseph_gw.host.entry_points", lambda **kwargs: [])
+    monkeypatch.setattr("joseph_trading_gw.host.entry_points", lambda **kwargs: [])
     with pytest.raises(GatewayError, match="missing.*installed"):
         open_session("missing")
 
 
 def test_invalid_plugin(monkeypatch):
     monkeypatch.setattr(
-        "joseph_gw.host.discover_gateways", lambda: {"bad": lambda **kwargs: object()}
+        "joseph_trading_gw.host.discover_gateways", lambda: {"bad": lambda **kwargs: object()}
     )
     with pytest.raises(GatewayError, match="bad"):
         open_session("bad")
@@ -170,6 +170,6 @@ def test_factory_inputs(monkeypatch):
         values.update(kwargs)
         return FakePlugin()
 
-    monkeypatch.setattr("joseph_gw.host.discover_gateways", lambda: {"fake": factory})
+    monkeypatch.setattr("joseph_trading_gw.host.discover_gateways", lambda: {"fake": factory})
     open_session("fake", feed=123)
     assert values == {"feed": 123}
