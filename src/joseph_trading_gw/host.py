@@ -16,8 +16,12 @@ GatewayFactory = Callable[..., GatewayPlugin]
 
 
 def discover_gateways() -> dict[str, GatewayFactory]:
+    entries = list(entry_points(group=GATEWAY_ENTRY_POINT_GROUP))
+    names = [entry.name for entry in entries]
+    if len(names) != len(set(names)):
+        raise GatewayError("duplicate gateway entry point names: " + ", ".join(sorted(names)))
     factories = {}
-    for entry in entry_points(group=GATEWAY_ENTRY_POINT_GROUP):
+    for entry in entries:
         factory = entry.load()
         if not callable(factory):
             raise GatewayError(f"gateway entry point {entry.name!r} is not callable")
@@ -45,6 +49,8 @@ class _Session:
         missing = set(command.after) - self._orders
         if missing:
             raise GatewayError(f"unknown dependencies: {sorted(missing)}")
+        if command.order_id in self._orders:
+            raise GatewayError(f"duplicate order {command.order_id!r}")
         self._plugin.submit(command)
         self._orders.add(command.order_id)
 

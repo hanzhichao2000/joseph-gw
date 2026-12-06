@@ -129,3 +129,17 @@ def test_queued_owner_cancel():
     reports = list(gateway.poll())
     assert kinds(reports) == ["received", "cancel"]
     assert reports[-1].reason == "cancelled by the order owner"
+
+
+def test_a_cancellation_is_never_clocked_before_receipt():
+    feed = Feed()
+    gateway = BarGateway(feed)
+    first = Bar()
+    feed.push(first)
+    list(gateway.poll())
+    decided = first.timestamp + timedelta(minutes=5)
+    gateway.submit(command(timing="next_open", as_of=decided))
+    list(gateway.poll())
+    gateway.cancel("o")
+    reports = list(gateway.poll())
+    assert [(r.kind.value, r.venue_clock) for r in reports] == [("cancel", decided)]
