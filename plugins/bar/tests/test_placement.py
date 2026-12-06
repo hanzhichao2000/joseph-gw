@@ -143,3 +143,19 @@ def test_a_cancellation_is_never_clocked_before_receipt():
     gateway.cancel("o")
     reports = list(gateway.poll())
     assert [(r.kind.value, r.venue_clock) for r in reports] == [("cancel", decided)]
+
+
+def test_a_cancelled_order_is_never_clocked_before_receipt_on_an_earlier_bar():
+    """A bar older than the order's decision must not clock its cancellation."""
+    feed = Feed()
+    gateway = BarGateway(feed)
+    first = Bar()
+    feed.push(first)
+    list(gateway.poll())
+    decided = first.timestamp + timedelta(minutes=15)
+    gateway.submit(command(timing="next_open", as_of=decided))
+    list(gateway.poll())
+    gateway.cancel("o")
+    feed.push(replace(Bar(), timestamp=decided - timedelta(minutes=5)))
+    reports = list(gateway.poll())
+    assert [(r.kind.value, r.venue_clock) for r in reports] == [("cancel", decided)]

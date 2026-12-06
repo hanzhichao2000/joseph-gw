@@ -157,7 +157,7 @@ class BarGateway:
             remaining = []
             for command in self._held:
                 if command.order_id in self._cancelled:
-                    yield self._cancel(command, self._latest, "cancelled by the order owner")
+                    yield self._cancel(command, self._now(command), "cancelled by the order owner")
                 elif command.symbol == bar.symbol and command.as_of < bar.timestamp:
                     if self._ready(command, bar.timestamp):
                         yield from self._match(command, bar)

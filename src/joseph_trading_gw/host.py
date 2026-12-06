@@ -53,6 +53,7 @@ class _Session:
             raise GatewayError(f"duplicate order {command.order_id!r}")
         self._plugin.submit(command)
         self._orders.add(command.order_id)
+        self._clocks[command.order_id] = command.as_of
 
     def cancel(self, order_id: str) -> None:
         if order_id not in self._orders:
