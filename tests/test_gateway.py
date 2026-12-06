@@ -192,3 +192,13 @@ def test_duplicate_entry_point_name_fails(monkeypatch):
     monkeypatch.setattr("joseph_trading_gw.host.entry_points", lambda **kwargs: [entry, entry])
     with pytest.raises(GatewayError, match="duplicate gateway"):
         discover_gateways()
+
+
+def test_a_first_report_before_the_commands_clock_is_refused(setup):
+    plugin, session = setup
+    session.submit(command())
+    early = report()
+    early = early.model_copy(update={"venue_clock": early.venue_clock - timedelta(minutes=1)})
+    plugin.pending.append(early)
+    with pytest.raises(GatewayError, match="backwards venue clock"):
+        list(session.reports())
