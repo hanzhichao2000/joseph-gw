@@ -173,3 +173,22 @@ def test_factory_inputs(monkeypatch):
     monkeypatch.setattr("joseph_trading_gw.host.discover_gateways", lambda: {"fake": factory})
     open_session("fake", feed=123)
     assert values == {"feed": 123}
+
+
+def test_duplicate_order_id_is_refused_before_the_plugin_sees_it(setup):
+    plugin, session = setup
+    session.submit(command())
+    with pytest.raises(GatewayError, match="duplicate order"):
+        session.submit(command())
+    assert len(plugin.commands) == 1
+
+
+def test_duplicate_entry_point_name_fails(monkeypatch):
+    from joseph_trading_gw import GATEWAY_ENTRY_POINT_GROUP, discover_gateways
+
+    entry = EntryPoint(
+        name="fake", value="tests.test_gateway:factory", group=GATEWAY_ENTRY_POINT_GROUP
+    )
+    monkeypatch.setattr("joseph_trading_gw.host.entry_points", lambda **kwargs: [entry, entry])
+    with pytest.raises(GatewayError, match="duplicate gateway"):
+        discover_gateways()

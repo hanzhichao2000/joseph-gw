@@ -57,6 +57,9 @@ class BarGateway:
     def submit(self, command: OrderCommand) -> None:
         self._queued.append(command)
 
+    def _now(self, command: OrderCommand) -> datetime:
+        return max(self._latest, command.as_of) if self._latest is not None else command.as_of
+
     def cancel(self, order_id: str) -> None:
         if order_id not in self._terminal and any(
             c.order_id == order_id for c in self._queued + self._held
@@ -105,11 +108,20 @@ class BarGateway:
         price = float(bar.close if command.timing == "same_close" else bar.open)
         if self._slippage > 0:
             price *= 1 + self._slippage if command.side == "BUY" else 1 - self._slippage
+        unmarketable = (
+            command.type == "LIMIT"
+            and (
+                (command.side == "BUY" and price > command.price)
+                or (command.side == "SELL" and price < command.price)
+            )
+            if command.price is not None
+            else False
+        )
         limited = (
             command.side == "BUY" and bar.limit_up is not None and price >= bar.limit_up
         ) or (command.side == "SELL" and bar.limit_down is not None and price <= bar.limit_down)
         quantity = min(command.quantity, self._budgets[bar.symbol])
-        if limited or quantity <= 0:
+        if limited or unmarketable or quantity <= 0:
             yield self._cancel(command, clock, "no fill at the bar")
             return
         yield self._report(command, ExecutionReportKind.PLACED, clock)
@@ -169,19 +181,23 @@ class BarGateway:
         remaining = []
         for command in self._held:
             if command.order_id in self._cancelled:
-                yield self._cancel(
-                    command, self._latest or command.as_of, "cancelled by the order owner"
-                )
+                yield self._cancel(command, self._now(command), "cancelled by the order owner")
             else:
                 remaining.append(command)
         self._held = remaining
         queued, self._queued = self._queued, []
         for command in queued:
             yield self._report(command, ExecutionReportKind.RECEIVED, command.as_of)
-            if command.order_id in self._cancelled:
-                yield self._cancel(
-                    command, self._latest or command.as_of, "cancelled by the order owner"
+            if command.type == "LIMIT" and command.price is None:
+                self._terminal.add(command.order_id)
+                yield self._report(
+                    command,
+                    ExecutionReportKind.REJECT,
+                    command.as_of,
+                    reason="limit order without a price",
                 )
+            elif command.order_id in self._cancelled:
+                yield self._cancel(command, self._now(command), "cancelled by the order owner")
             elif command.timing == "next_open":
                 self._held.append(command)
             else:
@@ -196,4 +212,4 @@ class BarGateway:
         if self._feed.ended:
             held, self._held = self._held, []
             for command in held:
-                yield self._cancel(command, self._latest or command.as_of, "window end")
+                yield self._cancel(command, self._now(command), "window end")

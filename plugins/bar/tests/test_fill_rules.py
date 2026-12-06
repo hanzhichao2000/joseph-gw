@@ -61,3 +61,36 @@ def test_limit_and_no_volume(side, changes):
     reports = list(gateway.poll())
     assert kinds(reports) == ["received", "cancel"]
     assert reports[-1].reason == "no fill at the bar"
+
+
+@pytest.mark.parametrize("side,close", [("BUY", 105), ("SELL", 95)])
+def test_limit_order_outside_its_limit_does_not_fill(side, close):
+    feed = Feed()
+    gateway = BarGateway(feed)
+    feed.push(replace(Bar(), close=close))
+    list(gateway.poll())
+    gateway.submit(command(timing="same_close", side=side, type="LIMIT", price=100))
+    reports = list(gateway.poll())
+    assert kinds(reports) == ["received", "cancel"]
+    assert reports[-1].reason == "no fill at the bar"
+
+
+@pytest.mark.parametrize("side,close", [("BUY", 95), ("SELL", 105)])
+def test_limit_order_inside_its_limit_fills(side, close):
+    feed = Feed()
+    gateway = BarGateway(feed)
+    feed.push(replace(Bar(), close=close))
+    list(gateway.poll())
+    gateway.submit(command(timing="same_close", side=side, type="LIMIT", price=100))
+    reports = list(gateway.poll())
+    assert kinds(reports) == ["received", "placed", "fill"]
+
+
+def test_limit_order_without_a_price_is_rejected():
+    feed = Feed()
+    gateway = BarGateway(feed)
+    feed.push(Bar())
+    list(gateway.poll())
+    gateway.submit(command(timing="same_close", type="LIMIT", price=None))
+    reports = list(gateway.poll())
+    assert kinds(reports) == ["received", "reject"]

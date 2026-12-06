@@ -141,8 +141,8 @@ wheels = [
 
 [[package]]
 name = "joseph-api"
-version = "0.2.0"
-source = { git = "https://github.com/hanzhichao2000/joseph-api.git?rev=37b011db8b74e7e73f826fa825da68d2059ecb03#37b011db8b74e7e73f826fa825da68d2059ecb03" }
+version = "0.2.1"
+source = { git = "https://github.com/hanzhichao2000/joseph-api.git?rev=f3fd16c7fb1bc301a37f276d7909de0dda58644a#f3fd16c7fb1bc301a37f276d7909de0dda58644a" }
 dependencies = [
     { name = "pydantic" },
 ]
@@ -165,7 +165,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "joseph-api", git = "https://github.com/hanzhichao2000/joseph-api.git?rev=37b011db8b74e7e73f826fa825da68d2059ecb03" },
+    { name = "joseph-api", git = "https://github.com/hanzhichao2000/joseph-api.git?rev=f3fd16c7fb1bc301a37f276d7909de0dda58644a" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=2.4.1" },
     { name = "pre-commit", marker = "extra == 'dev'", specifier = ">=3" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
@@ -184,7 +184,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "joseph-api", git = "https://github.com/hanzhichao2000/joseph-api.git?rev=37b011db8b74e7e73f826fa825da68d2059ecb03" },
+    { name = "joseph-api", git = "https://github.com/hanzhichao2000/joseph-api.git?rev=f3fd16c7fb1bc301a37f276d7909de0dda58644a" },
     { name = "joseph-trading-gw", editable = "." },
 ]
 
