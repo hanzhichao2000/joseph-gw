@@ -29,6 +29,9 @@ class BarFeed(Protocol):
 
 
 class BarGateway:
+    """The bar gateway. The owner pushes bars, polls after each push and closes the feed to end
+    the window; it pushes at most one bar per symbol between two polls."""
+
     def __init__(
         self,
         feed: BarFeed,
@@ -102,8 +105,7 @@ class BarGateway:
         if limited or quantity <= 0:
             yield self._cancel(command, clock, "no fill at the bar")
             return
-        if quantity == command.quantity:
-            yield self._report(command, ExecutionReportKind.PLACED, clock)
+        yield self._report(command, ExecutionReportKind.PLACED, clock)
         yield self._report(
             command,
             ExecutionReportKind.FILL,
@@ -120,6 +122,7 @@ class BarGateway:
             self._terminal.add(command.order_id)
 
     def poll(self) -> Iterator[ExecutionReport]:
+        deferred: list[tuple[OrderCommand, BarLike]] = []
         while (bar := self._feed.fetch()) is not None:
             self._latest = bar.timestamp
             self._bars[bar.symbol] = bar
@@ -137,10 +140,18 @@ class BarGateway:
                 if command.order_id in self._cancelled:
                     yield self._cancel(command, self._latest, "cancelled by the order owner")
                 elif command.symbol == bar.symbol and command.as_of < bar.timestamp:
-                    yield from self._match(command, bar)
+                    if all(order_id in self._filled for order_id in command.after):
+                        yield from self._match(command, bar)
+                    else:
+                        deferred.append((command, bar))
                 else:
                     remaining.append(command)
             self._held = remaining
+        for command, bar in deferred:
+            if all(order_id in self._filled for order_id in command.after):
+                yield from self._match(command, bar)
+            else:
+                yield self._cancel(command, bar.timestamp, "dependency unfilled")
         remaining = []
         for command in self._held:
             if command.order_id in self._cancelled:

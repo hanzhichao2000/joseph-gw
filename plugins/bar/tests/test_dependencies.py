@@ -45,3 +45,25 @@ def test_unfilled_dependency_does_not_wait():
     ]
     feed.push(replace(bar, timestamp=bar.timestamp + timedelta(minutes=2)))
     assert list(gateway.poll()) == []
+
+
+def test_roll_across_contracts_in_unfavourable_order():
+    """The legs of a roll are two contracts. The opening leg's bar may be processed first."""
+    feed = Feed()
+    gateway = BarGateway(feed)
+    feed.push(Bar(symbol="NEW"))
+    feed.push(Bar(symbol="OLD"))
+    list(gateway.poll())
+    gateway.submit(command("close", symbol="OLD", side="SELL"))
+    gateway.submit(command("open", symbol="NEW", after=("close",)))
+    list(gateway.poll())
+    later = Bar().timestamp + timedelta(minutes=1)
+    feed.push(Bar(symbol="NEW", timestamp=later))
+    feed.push(Bar(symbol="OLD", timestamp=later))
+    reports = list(gateway.poll())
+    assert [(r.order_id, r.kind.value) for r in reports] == [
+        ("close", "placed"),
+        ("close", "fill"),
+        ("open", "placed"),
+        ("open", "fill"),
+    ]

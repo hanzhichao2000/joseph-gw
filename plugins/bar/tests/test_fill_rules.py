@@ -41,6 +41,7 @@ def test_shared_decimal_participation():
         ("one", "placed"),
         ("one", "fill"),
         ("two", "received"),
+        ("two", "placed"),
         ("two", "fill"),
         ("two", "cancel"),
     ]
