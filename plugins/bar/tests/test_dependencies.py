@@ -67,3 +67,71 @@ def test_roll_across_contracts_in_unfavourable_order():
         ("open", "placed"),
         ("open", "fill"),
     ]
+
+
+def test_a_dependency_chain_resolves_in_order():
+    feed = Feed()
+    gateway = BarGateway(feed)
+    for symbol in ("A", "B", "C"):
+        feed.push(Bar(symbol=symbol))
+    list(gateway.poll())
+    gateway.submit(command("a", symbol="A", after=("b",)))
+    gateway.submit(command("b", symbol="B", after=("c",)))
+    gateway.submit(command("c", symbol="C"))
+    list(gateway.poll())
+    later = Bar().timestamp + timedelta(minutes=1)
+    for symbol in ("A", "B", "C"):
+        feed.push(Bar(symbol=symbol, timestamp=later))
+    reports = list(gateway.poll())
+    assert [(r.order_id, r.kind.value) for r in reports] == [
+        ("c", "placed"),
+        ("c", "fill"),
+        ("b", "placed"),
+        ("b", "fill"),
+        ("a", "placed"),
+        ("a", "fill"),
+    ]
+
+
+def test_a_later_fill_does_not_satisfy_a_dependency():
+    """A's bar is at 10:00; the leg it waits for fills at 11:00 in the same poll."""
+    feed = Feed()
+    gateway = BarGateway(feed)
+    feed.push(Bar(symbol="A"))
+    feed.push(Bar(symbol="B"))
+    list(gateway.poll())
+    gateway.submit(command("a", symbol="A", after=("b",)))
+    gateway.submit(command("b", symbol="B"))
+    list(gateway.poll())
+    feed.push(Bar(symbol="A", timestamp=Bar().timestamp + timedelta(hours=1)))
+    feed.push(Bar(symbol="B", timestamp=Bar().timestamp + timedelta(hours=2)))
+    reports = list(gateway.poll())
+    assert [(r.order_id, r.kind.value, r.reason) for r in reports] == [
+        ("b", "placed", None),
+        ("b", "fill", None),
+        ("a", "cancel", "dependency unfilled"),
+    ]
+
+
+def test_a_waiting_order_takes_the_budget_that_remains():
+    """An order waiting on another order is not placed yet and holds no share of the budget."""
+    feed = Feed()
+    gateway = BarGateway(feed, participation=0.1)
+    feed.push(Bar(symbol="S", volume=10))
+    feed.push(Bar(symbol="X", volume=10))
+    list(gateway.poll())
+    gateway.submit(command("a", symbol="S", quantity=1, after=("c",)))
+    gateway.submit(command("b", symbol="S", quantity=1))
+    gateway.submit(command("c", symbol="X", quantity=1))
+    list(gateway.poll())
+    later = Bar().timestamp + timedelta(minutes=1)
+    feed.push(Bar(symbol="S", timestamp=later, volume=10))
+    feed.push(Bar(symbol="X", timestamp=later, volume=10))
+    reports = list(gateway.poll())
+    assert [(r.order_id, r.kind.value, r.reason) for r in reports] == [
+        ("b", "placed", None),
+        ("b", "fill", None),
+        ("c", "placed", None),
+        ("c", "fill", None),
+        ("a", "cancel", "no fill at the bar"),
+    ]

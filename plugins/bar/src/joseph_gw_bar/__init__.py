@@ -48,7 +48,7 @@ class BarGateway:
         self._held: list[OrderCommand] = []
         self._bars: dict[str, BarLike] = {}
         self._budgets: dict[str, float] = {}
-        self._filled: set[str] = set()
+        self._fill_clock: dict[str, datetime] = {}
         self._terminal: set[str] = set()
         self._cancelled: set[str] = set()
         self._latest: datetime | None = None
@@ -90,9 +90,15 @@ class BarGateway:
         self._cancelled.discard(command.order_id)
         return self._report(command, ExecutionReportKind.CANCEL, clock, reason=reason)
 
+    def _ready(self, command: OrderCommand, clock: datetime) -> bool:
+        return all(
+            order_id in self._fill_clock and self._fill_clock[order_id] <= clock
+            for order_id in command.after
+        )
+
     def _match(self, command: OrderCommand, bar: BarLike) -> Iterator[ExecutionReport]:
         clock = bar.timestamp
-        if not all(order_id in self._filled for order_id in command.after):
+        if not self._ready(command, clock):
             yield self._cancel(command, clock, "dependency unfilled")
             return
         price = float(bar.close if command.timing == "same_close" else bar.open)
@@ -118,7 +124,7 @@ class BarGateway:
         if quantity < command.quantity:
             yield self._cancel(command, clock, "participation")
         else:
-            self._filled.add(command.order_id)
+            self._fill_clock[command.order_id] = clock
             self._terminal.add(command.order_id)
 
     def poll(self) -> Iterator[ExecutionReport]:
@@ -140,18 +146,25 @@ class BarGateway:
                 if command.order_id in self._cancelled:
                     yield self._cancel(command, self._latest, "cancelled by the order owner")
                 elif command.symbol == bar.symbol and command.as_of < bar.timestamp:
-                    if all(order_id in self._filled for order_id in command.after):
+                    if self._ready(command, bar.timestamp):
                         yield from self._match(command, bar)
                     else:
                         deferred.append((command, bar))
                 else:
                     remaining.append(command)
             self._held = remaining
+        while deferred:
+            waiting: list[tuple[OrderCommand, BarLike]] = []
+            for command, bar in deferred:
+                if self._ready(command, bar.timestamp):
+                    yield from self._match(command, bar)
+                else:
+                    waiting.append((command, bar))
+            if len(waiting) == len(deferred):
+                break
+            deferred = waiting
         for command, bar in deferred:
-            if all(order_id in self._filled for order_id in command.after):
-                yield from self._match(command, bar)
-            else:
-                yield self._cancel(command, bar.timestamp, "dependency unfilled")
+            yield self._cancel(command, bar.timestamp, "dependency unfilled")
         remaining = []
         for command in self._held:
             if command.order_id in self._cancelled:
