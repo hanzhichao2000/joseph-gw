@@ -1,0 +1,21 @@
+# Install: pre-commit install && pre-commit install --hook-type pre-push
+# Run manually: pre-commit run --all-files
+repos:
+  - repo: local
+    hooks:
+      - id: public-boundary
+        name: public-boundary (pre-push; needs locally installed joseph-dev, warns otherwise)
+        entry: 'sh -c "command -v joseph-dev >/dev/null 2>&1 || { echo ''WARN: joseph-dev not installed, public-boundary check skipped'' >&2; exit 0; }; exec joseph-dev check-keywords keywords/public-boundary.txt ."'
+        language: system
+        pass_filenames: false
+        stages: [pre-push]
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: detect-private-key
+        stages: [pre-commit]
+      - id: check-yaml
+        stages: [pre-push]
+      - id: check-added-large-files
+        stages: [pre-push]
+default_stages: [pre-commit, pre-push]
