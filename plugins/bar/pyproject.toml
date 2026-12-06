@@ -16,3 +16,6 @@ joseph-trading-gw = { workspace = true }
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+joseph_trading_gw_bar = ["py.typed"]
