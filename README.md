@@ -41,8 +41,9 @@ Both paths apply configured slippage, exchange price limits and any explicit par
 Without `synthesis`, the order's limit price is also enforced strictly.
 Passing `FillSynthesisConfig` explicitly enables synthetic fills: `greedy` uses
 `fills_per_bar`, while `sample` uses `min_fills`, `max_fills`, `seed`, and
-`price_tolerance_bps`. Sampled prices use the intersection of the reference-price tolerance
-and the bar and limit price bounds when that intersection is nonempty. Sampled fill times lie
+`price_tolerance_bps`. Sampled prices use the intersection of the tolerance around the
+slippage-adjusted target and the applicable price bounds when feasible. Neither OHLC nor
+sampling can undo configured adverse slippage. Sampled fill times lie
 between order eligibility, the bar's optional `open_time`, and the bar time; when `open_time`
 is absent, the bar time is used. Every synthetic fill reports its actual volume-weighted
 average price deviation and any unmet constraints as a review warning. `fee_decimals` and

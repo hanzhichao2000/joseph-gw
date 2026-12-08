@@ -310,9 +310,15 @@ class BarGateway:
                 upper = min(upper, command.price)
             else:
                 lower = max(lower, command.price)
+        if self._slippage > 0:
+            if command.side == "BUY":
+                lower = max(lower, target)
+            else:
+                upper = min(upper, target)
         unmet = []
         if lower > upper:
-            unmet.append("ohlc")
+            if target < bar.low or target > bar.high:
+                unmet.append("ohlc")
             price = target
         else:
             price = min(max(target, lower), upper)
