@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from datetime import date, datetime
 from typing import Protocol, runtime_checkable
 
 from joseph_api.execution import ExecutionReport, OrderCommand
@@ -24,3 +25,7 @@ class GatewaySession(Protocol):
     def cancel(self, order_id: str) -> None: ...
 
     def reports(self) -> Iterator[ExecutionReport]: ...
+
+    def estimate_opening_fee(
+        self, *, symbol: str, trading_day: date, at: datetime, price: float, quantity: float
+    ) -> float | None: ...

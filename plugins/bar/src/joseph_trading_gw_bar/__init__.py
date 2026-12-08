@@ -1,9 +1,15 @@
+import hashlib
+import math
+import random
 from collections.abc import Iterator
 from datetime import date, datetime
 from decimal import ROUND_FLOOR, Decimal
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
+from joseph_api import RevisionRecord
 from joseph_api.execution import ExecutionReport, ExecutionReportKind, OrderCommand
+
+from .fill_synthesis import FillSynthesisConfig
 
 
 @runtime_checkable
@@ -28,6 +34,45 @@ class BarFeed(Protocol):
     def ended(self) -> bool: ...
 
 
+class CostRecord(Protocol):
+    @property
+    def symbol(self) -> str: ...
+
+    @property
+    def trading_date(self) -> date: ...
+
+    @property
+    def known_at(self) -> datetime: ...
+
+    @property
+    def rate(self) -> float: ...
+
+    @property
+    def fixed_per_lot(self) -> float: ...
+
+    @property
+    def multiplier(self) -> float: ...
+
+    @property
+    def close_rate(self) -> float | None: ...
+
+    @property
+    def close_today_rate(self) -> float | None: ...
+
+    @property
+    def close_fixed_per_lot(self) -> float | None: ...
+
+    @property
+    def close_today_fixed_per_lot(self) -> float | None: ...
+
+
+class CostInputs(Protocol):
+    @property
+    def receipt(self) -> RevisionRecord: ...
+
+    def cost(self, symbol: str, trading_day: date, at: datetime) -> CostRecord | None: ...
+
+
 class BarGateway:
     """The bar gateway. The owner pushes the bars it holds, polls once after each batch (the bars
     of one moment), and closes the feed to end the window; it pushes at most one bar per symbol
@@ -40,7 +85,13 @@ class BarGateway:
         gateway_id: str = "gw-bar",
         slippage: float = 0.0,
         participation: float | None = None,
+        synthesis: FillSynthesisConfig | None = None,
+        cost_inputs: CostInputs | None = None,
     ) -> None:
+        if cost_inputs is None:
+            raise ValueError("admitted cost inputs are required")
+        self._synthesis = synthesis
+        self._cost_inputs = cost_inputs
         self.gateway_id = gateway_id
         self._feed = feed
         self._slippage = slippage
@@ -53,8 +104,12 @@ class BarGateway:
         self._terminal: set[str] = set()
         self._cancelled: set[str] = set()
         self._latest: datetime | None = None
+        self._seen: set[str] = set()
 
     def submit(self, command: OrderCommand) -> None:
+        if command.order_id in self._seen:
+            raise ValueError("duplicate order id")
+        self._seen.add(command.order_id)
         self._queued.append(command)
 
     def _now(self, command: OrderCommand) -> datetime:
@@ -101,6 +156,9 @@ class BarGateway:
         )
 
     def _match(self, command: OrderCommand, bar: BarLike) -> Iterator[ExecutionReport]:
+        if self._synthesis is not None:
+            yield from self._match_synthetic(command, bar)
+            return
         clock = bar.timestamp
         if not self._ready(command, clock):
             yield self._cancel(command, clock, "dependency unfilled")
@@ -110,12 +168,11 @@ class BarGateway:
             price *= 1 + self._slippage if command.side == "BUY" else 1 - self._slippage
         unmarketable = (
             command.type == "LIMIT"
+            and command.price is not None
             and (
                 (command.side == "BUY" and price > command.price)
                 or (command.side == "SELL" and price < command.price)
             )
-            if command.price is not None
-            else False
         )
         limited = (
             command.side == "BUY" and bar.limit_up is not None and price >= bar.limit_up
@@ -124,21 +181,216 @@ class BarGateway:
         if limited or unmarketable or quantity <= 0:
             yield self._cancel(command, clock, "no fill at the bar")
             return
-        yield self._report(command, ExecutionReportKind.PLACED, clock)
-        yield self._report(
-            command,
-            ExecutionReportKind.FILL,
-            clock,
-            price=price,
-            quantity=quantity,
-            trading_day=bar.trading_date,
+        amount = self._fee(command, bar, price, quantity, FillSynthesisConfig(), clock)
+        fill = ExecutionReport.model_validate(
+            {
+                "report_id": f"{command.order_id}_FILL",
+                "order_id": command.order_id,
+                "kind": ExecutionReportKind.FILL,
+                "gateway_id": self.gateway_id,
+                "venue_clock": clock,
+                "price": price,
+                "quantity": quantity,
+                "trading_day": bar.trading_date,
+                "fee": float(amount),
+            }
         )
+        yield self._report(command, ExecutionReportKind.PLACED, clock)
+        yield fill
         self._budgets[bar.symbol] -= quantity
         if quantity < command.quantity:
             yield self._cancel(command, clock, "participation")
         else:
             self._fill_clock[command.order_id] = clock
             self._terminal.add(command.order_id)
+
+    @staticmethod
+    def _cost_at(cost: Any, at: datetime) -> datetime:
+        if at.utcoffset() is None and cost.known_at.utcoffset() is not None:
+            return at.replace(tzinfo=cost.known_at.tzinfo)
+        return at
+
+    def estimate_opening_fee(
+        self,
+        *,
+        symbol: str,
+        trading_day: date,
+        at: datetime,
+        price: float,
+        quantity: float,
+    ) -> float:
+        cost = self._cost_inputs.cost(symbol, trading_day, at)
+        if cost is None or cost.symbol != symbol or cost.trading_date != trading_day:
+            raise ValueError("missing or mismatched cost input")
+        if cost.known_at > self._cost_at(cost, at):
+            raise ValueError("cost input is not yet known")
+        return float(
+            self._round_fee(
+                cost.rate,
+                cost.fixed_per_lot,
+                cost.multiplier,
+                price,
+                quantity,
+                FillSynthesisConfig(),
+            )
+        )
+
+    def _round_fee(
+        self,
+        rate: float,
+        fixed: float,
+        multiplier: float,
+        price: float,
+        quantity: float,
+        config: FillSynthesisConfig,
+    ) -> Decimal:
+        values = [Decimal(str(value)) for value in (rate, fixed, multiplier)]
+        if any(not value.is_finite() or value < 0 for value in values) or values[2] == 0:
+            raise ValueError("invalid cost input")
+        raw = Decimal(str(quantity)) * (Decimal(str(price)) * values[2] * values[0] + values[1])
+        return raw.quantize(Decimal(1).scaleb(-config.fee_decimals), rounding=config.fee_rounding)
+
+    def _fee(
+        self,
+        command: OrderCommand,
+        bar: BarLike,
+        price: float,
+        quantity: float,
+        config: FillSynthesisConfig,
+        at: datetime,
+    ) -> Decimal:
+        cost = self._cost_inputs.cost(command.symbol, bar.trading_date, at)
+        if cost is None or cost.symbol != command.symbol or cost.trading_date != bar.trading_date:
+            raise ValueError("missing or mismatched cost input")
+        if cost.known_at > self._cost_at(cost, at):
+            raise ValueError("cost input is not yet known")
+        rate, fixed = cost.rate, cost.fixed_per_lot
+        if command.offset in ("CLOSE", "CLOSE_YESTERDAY", "CLOSE_TODAY"):
+            rate = cost.close_rate if cost.close_rate is not None else rate
+            fixed = cost.close_fixed_per_lot if cost.close_fixed_per_lot is not None else fixed
+        if command.offset == "CLOSE_TODAY":
+            rate = cost.close_today_rate if cost.close_today_rate is not None else rate
+            fixed = (
+                cost.close_today_fixed_per_lot
+                if cost.close_today_fixed_per_lot is not None
+                else fixed
+            )
+        return self._round_fee(rate, fixed, cost.multiplier, price, quantity, config)
+
+    def _match_synthetic(self, command: OrderCommand, bar: BarLike) -> Iterator[ExecutionReport]:
+        config = self._synthesis
+        costs = self._cost_inputs
+        assert config is not None and costs is not None
+        if not self._ready(command, bar.timestamp):
+            yield self._cancel(command, bar.timestamp, "dependency unfilled")
+            return
+        reference = bar.close if command.timing == "same_close" else bar.open
+        if not math.isfinite(reference) or reference <= 0:
+            raise ValueError("invalid reference price")
+        lower, upper = bar.low, bar.high
+        if command.type == "LIMIT" and command.price is not None:
+            if command.side == "BUY":
+                upper = min(upper, command.price)
+            else:
+                lower = max(lower, command.price)
+        unmet = []
+        if lower > upper:
+            unmet.append("ohlc")
+            price = reference
+        else:
+            price = min(max(reference, lower), upper)
+        if (
+            command.type == "LIMIT"
+            and command.price is not None
+            and (
+                (command.side == "BUY" and price > command.price)
+                or (command.side == "SELL" and price < command.price)
+            )
+        ):
+            unmet.append("limit")
+        if command.quantity > min(bar.volume, self._budgets[bar.symbol]):
+            unmet.append("volume")
+        tolerance = 0 if config.mode == "greedy" else config.price_tolerance_bps
+        seed = f"{config.seed}|{bar.symbol}|{bar.timestamp.isoformat()}|{command.order_id}"
+        rng = random.Random(int.from_bytes(hashlib.sha256(seed.encode()).digest(), "big"))
+        count = (
+            config.fills_per_bar
+            if config.mode == "greedy"
+            else rng.randint(config.min_fills, config.max_fills)
+        )
+        weights = (
+            [1.0] * count
+            if config.mode == "greedy"
+            else [rng.random() + 0.01 for _ in range(count)]
+        )
+        total = sum(weights)
+        quantities = []
+        remaining = command.quantity
+        for weight in weights[:-1]:
+            quantity = min(remaining, command.quantity * (weight / total))
+            if quantity > 0:
+                quantities.append(quantity)
+                remaining -= quantity
+        if remaining > 0:
+            quantities.append(remaining)
+        prices = [price] * len(quantities)
+        if config.mode == "sample" and lower <= upper:
+            radius = reference * config.price_tolerance_bps / 10000
+            sample_lower = max(lower, reference - radius)
+            sample_upper = min(upper, reference + radius)
+            if sample_lower <= sample_upper:
+                prices = [rng.uniform(sample_lower, sample_upper) for _ in quantities]
+        deviation = (
+            sum(p * (q / command.quantity) for p, q in zip(prices, quantities, strict=True))
+            / reference
+            - 1
+        ) * 10000
+        if abs(deviation) > tolerance + 1e-9:
+            unmet.append("reference_vwap")
+        reports = []
+        bar_start = getattr(bar, "open_time", None) or bar.timestamp
+        if bar_start > bar.timestamp:
+            raise ValueError("bar open_time is after timestamp")
+        start = max(
+            bar_start,
+            command.as_of,
+            max((self._fill_clock[o] for o in command.after), default=command.as_of),
+        )
+        if start > bar.timestamp:
+            raise ValueError("bar ends before order is executable")
+        times = (
+            sorted(start + (bar.timestamp - start) * rng.random() for _ in quantities)
+            if config.mode == "sample"
+            else [bar.timestamp] * count
+        )
+        for index, quantity in enumerate(quantities):
+            amount = self._fee(command, bar, prices[index], quantity, config, times[index])
+            reports.append(
+                ExecutionReport.model_validate(
+                    {
+                        "report_id": f"{command.order_id}_FILL_{index + 1}",
+                        "order_id": command.order_id,
+                        "kind": ExecutionReportKind.FILL,
+                        "gateway_id": self.gateway_id,
+                        "venue_clock": times[index],
+                        "price": prices[index],
+                        "quantity": quantity,
+                        "trading_day": bar.trading_date,
+                        "fee": float(amount),
+                        "synthetic": {
+                            "method": config.mode,
+                            "unmet_constraints": unmet,
+                            "price_deviation_bps": deviation,
+                            "review_warning": bool(unmet),
+                        },
+                    }
+                )
+            )
+        yield self._report(command, ExecutionReportKind.PLACED, times[0])
+        yield from reports
+        self._budgets[bar.symbol] -= command.quantity
+        self._fill_clock[command.order_id] = bar.timestamp
+        self._terminal.add(command.order_id)
 
     def poll(self) -> Iterator[ExecutionReport]:
         deferred: list[tuple[OrderCommand, BarLike]] = []
