@@ -37,7 +37,8 @@ invalid inputs fail closed. Each fill costs `price × quantity × multiplier × 
 fixed_per_lot`, rounded individually using decimal arithmetic. The caller supplies the adapter;
 the plugin neither opens a data provider nor reads its configuration.
 
-Without `synthesis`, matching retains strict price-limit, slippage and participation behavior.
+Both paths apply configured slippage, exchange price limits and any explicit participation cap.
+Without `synthesis`, the order's limit price is also enforced strictly.
 Passing `FillSynthesisConfig` explicitly enables synthetic fills: `greedy` uses
 `fills_per_bar`, while `sample` uses `min_fills`, `max_fills`, `seed`, and
 `price_tolerance_bps`. Sampled prices use the intersection of the reference-price tolerance

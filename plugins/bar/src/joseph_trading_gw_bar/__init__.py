@@ -287,7 +287,24 @@ class BarGateway:
         reference = bar.close if command.timing == "same_close" else bar.open
         if not math.isfinite(reference) or reference <= 0:
             raise ValueError("invalid reference price")
+        target = reference
+        if self._slippage > 0:
+            target *= 1 + self._slippage if command.side == "BUY" else 1 - self._slippage
+        budgeted_quantity = min(command.quantity, self._budgets[bar.symbol])
+        if budgeted_quantity <= 0:
+            yield self._cancel(command, bar.timestamp, "participation")
+            return
         lower, upper = bar.low, bar.high
+        if command.side == "BUY" and bar.limit_up is not None:
+            if target >= bar.limit_up:
+                yield self._cancel(command, bar.timestamp, "no fill at the bar")
+                return
+            upper = min(upper, math.nextafter(bar.limit_up, -math.inf))
+        elif command.side == "SELL" and bar.limit_down is not None:
+            if target <= bar.limit_down:
+                yield self._cancel(command, bar.timestamp, "no fill at the bar")
+                return
+            lower = max(lower, math.nextafter(bar.limit_down, math.inf))
         if command.type == "LIMIT" and command.price is not None:
             if command.side == "BUY":
                 upper = min(upper, command.price)
@@ -296,9 +313,9 @@ class BarGateway:
         unmet = []
         if lower > upper:
             unmet.append("ohlc")
-            price = reference
+            price = target
         else:
-            price = min(max(reference, lower), upper)
+            price = min(max(target, lower), upper)
         if (
             command.type == "LIMIT"
             and command.price is not None
@@ -308,7 +325,7 @@ class BarGateway:
             )
         ):
             unmet.append("limit")
-        if command.quantity > min(bar.volume, self._budgets[bar.symbol]):
+        if budgeted_quantity > bar.volume:
             unmet.append("volume")
         tolerance = 0 if config.mode == "greedy" else config.price_tolerance_bps
         seed = f"{config.seed}|{bar.symbol}|{bar.timestamp.isoformat()}|{command.order_id}"
@@ -325,9 +342,9 @@ class BarGateway:
         )
         total = sum(weights)
         quantities = []
-        remaining = command.quantity
+        remaining = budgeted_quantity
         for weight in weights[:-1]:
-            quantity = min(remaining, command.quantity * (weight / total))
+            quantity = min(remaining, budgeted_quantity * (weight / total))
             if quantity > 0:
                 quantities.append(quantity)
                 remaining -= quantity
@@ -336,12 +353,12 @@ class BarGateway:
         prices = [price] * len(quantities)
         if config.mode == "sample" and lower <= upper:
             radius = reference * config.price_tolerance_bps / 10000
-            sample_lower = max(lower, reference - radius)
-            sample_upper = min(upper, reference + radius)
+            sample_lower = max(lower, target - radius)
+            sample_upper = min(upper, target + radius)
             if sample_lower <= sample_upper:
                 prices = [rng.uniform(sample_lower, sample_upper) for _ in quantities]
         deviation = (
-            sum(p * (q / command.quantity) for p, q in zip(prices, quantities, strict=True))
+            sum(p * (q / budgeted_quantity) for p, q in zip(prices, quantities, strict=True))
             / reference
             - 1
         ) * 10000
@@ -388,9 +405,12 @@ class BarGateway:
             )
         yield self._report(command, ExecutionReportKind.PLACED, times[0])
         yield from reports
-        self._budgets[bar.symbol] -= command.quantity
-        self._fill_clock[command.order_id] = bar.timestamp
-        self._terminal.add(command.order_id)
+        self._budgets[bar.symbol] -= budgeted_quantity
+        if budgeted_quantity < command.quantity:
+            yield self._cancel(command, bar.timestamp, "participation")
+        else:
+            self._fill_clock[command.order_id] = bar.timestamp
+            self._terminal.add(command.order_id)
 
     def poll(self) -> Iterator[ExecutionReport]:
         deferred: list[tuple[OrderCommand, BarLike]] = []

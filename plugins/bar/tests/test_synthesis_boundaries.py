@@ -1,10 +1,10 @@
 from dataclasses import replace
 
 import pytest
-from joseph_trading_gw_bar import FillSynthesisConfig
+from joseph_trading_gw_bar import BarGateway, FillSynthesisConfig
 
 from .test_fill_synthesis import run
-from .test_placement import Bar, command
+from .test_placement import Bar, Feed, ZeroCosts, command
 
 
 def test_zero_reference_rejected_before_generating_reports():
@@ -19,3 +19,52 @@ def test_tiny_order_does_not_create_zero_sized_fills_or_overfill():
     )
     assert all(fill.quantity > 0 for fill in fills)
     assert sum(fill.quantity for fill in fills) <= quantity
+
+
+@pytest.mark.parametrize("mode", ["greedy", "sample"])
+@pytest.mark.parametrize(("participation", "expected"), [(0.0, 0), (0.5, 5)])
+def test_synthesis_shares_explicit_participation_budget(mode, participation, expected):
+    feed = Feed()
+    gateway = BarGateway(
+        feed,
+        synthesis=FillSynthesisConfig(mode=mode),
+        cost_inputs=ZeroCosts(),
+        participation=participation,
+    )
+    feed.push(Bar())
+    list(gateway.poll())
+    for order_id in ("first", "second"):
+        gateway.submit(command(order_id, timing="same_close", quantity=4))
+    reports = list(gateway.poll())
+    assert sum(r.quantity for r in reports if r.kind == "fill") == pytest.approx(expected)
+    assert reports[-1].kind == "cancel"
+
+
+@pytest.mark.parametrize("mode", ["greedy", "sample"])
+def test_synthesis_applies_configured_slippage(mode):
+    feed = Feed()
+    gateway = BarGateway(
+        feed,
+        synthesis=FillSynthesisConfig(mode=mode, price_tolerance_bps=0),
+        cost_inputs=ZeroCosts(),
+        slippage=0.02,
+    )
+    feed.push(Bar())
+    list(gateway.poll())
+    gateway.submit(command(timing="same_close"))
+    prices = [r.price for r in gateway.poll() if r.kind == "fill"]
+    assert prices
+    assert prices == pytest.approx([107.1] * len(prices))
+
+
+@pytest.mark.parametrize("mode", ["greedy", "sample"])
+@pytest.mark.parametrize(
+    ("side", "limits"), [("BUY", {"limit_up": 105}), ("SELL", {"limit_down": 105})]
+)
+def test_synthesis_does_not_fill_at_exchange_price_limit(mode, side, limits):
+    feed = Feed()
+    gateway = BarGateway(feed, synthesis=FillSynthesisConfig(mode=mode), cost_inputs=ZeroCosts())
+    feed.push(replace(Bar(), **limits))
+    list(gateway.poll())
+    gateway.submit(command(timing="same_close", side=side))
+    assert [r.kind.value for r in gateway.poll()] == ["received", "cancel"]
