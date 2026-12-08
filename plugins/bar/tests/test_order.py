@@ -3,12 +3,12 @@ from datetime import timedelta
 
 from joseph_trading_gw_bar import BarGateway
 
-from .test_placement import Bar, Feed, command
+from .test_placement import Bar, Feed, ZeroCosts, command
 
 
 def test_open_before_received():
     feed = Feed()
-    gateway = BarGateway(feed)
+    gateway = BarGateway(feed, cost_inputs=ZeroCosts())
     bar = Bar()
     feed.push(bar)
     list(gateway.poll())

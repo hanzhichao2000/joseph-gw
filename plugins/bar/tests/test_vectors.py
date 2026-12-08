@@ -6,13 +6,15 @@ from pathlib import Path
 from joseph_api.execution import OrderCommand
 from joseph_trading_gw_bar import BarGateway
 
-from .test_placement import Bar, Feed
+from .test_placement import Bar, Feed, ZeroCosts
 
 
 def test_bar_004():
     vector = json.loads((Path(__file__).parent / "vectors/bar-004.json").read_text())
     feed = Feed()
-    gateway = BarGateway(feed, participation=float(vector["context"]["participation"]))
+    gateway = BarGateway(
+        feed, cost_inputs=ZeroCosts(), participation=float(vector["context"]["participation"])
+    )
     reports = []
     order = vector["orders"][0]
     for step, snapshot in enumerate(vector["snapshots"]):

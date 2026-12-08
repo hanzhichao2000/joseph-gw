@@ -6,6 +6,25 @@ from joseph_api.execution import OrderCommand
 from joseph_trading_gw_bar import BarGateway
 
 
+@dataclass(frozen=True)
+class CostRecord:
+    symbol: str
+    trading_date: date
+    known_at: datetime
+    rate: float = 0
+    fixed_per_lot: float = 0
+    multiplier: float = 1
+    close_rate: float | None = None
+    close_today_rate: float | None = None
+    close_fixed_per_lot: float | None = None
+    close_today_fixed_per_lot: float | None = None
+
+
+class ZeroCosts:
+    def cost(self, symbol, trading_day, at):
+        return CostRecord(symbol, trading_day, at)
+
+
 @dataclass
 class Bar:
     symbol: str = "ABC"
@@ -18,6 +37,7 @@ class Bar:
     volume: float = 10.0
     limit_up: float | None = None
     limit_down: float | None = None
+    open_time: datetime | None = None
 
 
 class Feed:
@@ -59,7 +79,7 @@ def kinds(reports):
 
 def test_feed_empty_is_not_window_end():
     feed = Feed()
-    gateway = BarGateway(feed)
+    gateway = BarGateway(feed, cost_inputs=ZeroCosts())
     feed.push(Bar())
     assert list(gateway.poll()) == []
     gateway.submit(command())
@@ -73,7 +93,7 @@ def test_feed_empty_is_not_window_end():
 
 def test_finalization_before_window_end():
     feed = Feed()
-    gateway = BarGateway(feed)
+    gateway = BarGateway(feed, cost_inputs=ZeroCosts())
     feed.push(Bar())
     list(gateway.poll())
     gateway.submit(command())
@@ -87,7 +107,7 @@ def test_finalization_before_window_end():
 
 def test_next_session():
     feed = Feed()
-    gateway = BarGateway(feed)
+    gateway = BarGateway(feed, cost_inputs=ZeroCosts())
     gateway.submit(command())
     list(gateway.poll())
     next_bar = replace(
@@ -102,7 +122,7 @@ def test_next_session():
 
 def test_missing_same_close_and_owner_cancel():
     feed = Feed()
-    gateway = BarGateway(feed)
+    gateway = BarGateway(feed, cost_inputs=ZeroCosts())
     gateway.submit(command(timing="same_close"))
     reports = list(gateway.poll())
     assert kinds(reports) == ["received", "reject"]
@@ -122,7 +142,7 @@ def test_missing_same_close_and_owner_cancel():
 def test_queued_owner_cancel():
     feed = Feed()
     feed.push(Bar())
-    gateway = BarGateway(feed)
+    gateway = BarGateway(feed, cost_inputs=ZeroCosts())
     list(gateway.poll())
     gateway.submit(command())
     gateway.cancel("o")
@@ -133,7 +153,7 @@ def test_queued_owner_cancel():
 
 def test_a_cancellation_is_never_clocked_before_receipt():
     feed = Feed()
-    gateway = BarGateway(feed)
+    gateway = BarGateway(feed, cost_inputs=ZeroCosts())
     first = Bar()
     feed.push(first)
     list(gateway.poll())
@@ -148,7 +168,7 @@ def test_a_cancellation_is_never_clocked_before_receipt():
 def test_a_cancelled_order_is_never_clocked_before_receipt_on_an_earlier_bar():
     """A bar older than the order's decision must not clock its cancellation."""
     feed = Feed()
-    gateway = BarGateway(feed)
+    gateway = BarGateway(feed, cost_inputs=ZeroCosts())
     first = Bar()
     feed.push(first)
     list(gateway.poll())

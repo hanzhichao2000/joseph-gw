@@ -4,7 +4,7 @@ from datetime import timedelta
 import pytest
 from joseph_trading_gw_bar import BarGateway
 
-from .test_placement import Bar, Feed, command, kinds
+from .test_placement import Bar, Feed, ZeroCosts, command, kinds
 
 
 @pytest.mark.parametrize(
@@ -12,7 +12,7 @@ from .test_placement import Bar, Feed, command, kinds
 )
 def test_prices_slippage_and_day(timing, side, price):
     feed = Feed()
-    gateway = BarGateway(feed, slippage=0.1)
+    gateway = BarGateway(feed, cost_inputs=ZeroCosts(), slippage=0.1)
     bar = Bar()
     feed.push(bar)
     list(gateway.poll())
@@ -29,7 +29,7 @@ def test_prices_slippage_and_day(timing, side, price):
 
 def test_shared_decimal_participation():
     feed = Feed()
-    gateway = BarGateway(feed, participation=0.3)
+    gateway = BarGateway(feed, cost_inputs=ZeroCosts(), participation=0.3)
     feed.push(Bar())
     list(gateway.poll())
     gateway.submit(command("one", timing="same_close", quantity=2))
@@ -54,7 +54,7 @@ def test_shared_decimal_participation():
 )
 def test_limit_and_no_volume(side, changes):
     feed = Feed()
-    gateway = BarGateway(feed, participation=0.5)
+    gateway = BarGateway(feed, cost_inputs=ZeroCosts(), participation=0.5)
     feed.push(replace(Bar(), **changes))
     list(gateway.poll())
     gateway.submit(command(timing="same_close", side=side))
@@ -66,7 +66,7 @@ def test_limit_and_no_volume(side, changes):
 @pytest.mark.parametrize("side,close", [("BUY", 105), ("SELL", 95)])
 def test_limit_order_outside_its_limit_does_not_fill(side, close):
     feed = Feed()
-    gateway = BarGateway(feed)
+    gateway = BarGateway(feed, cost_inputs=ZeroCosts())
     feed.push(replace(Bar(), close=close))
     list(gateway.poll())
     gateway.submit(command(timing="same_close", side=side, type="LIMIT", price=100))
@@ -78,7 +78,7 @@ def test_limit_order_outside_its_limit_does_not_fill(side, close):
 @pytest.mark.parametrize("side,close", [("BUY", 95), ("SELL", 105)])
 def test_limit_order_inside_its_limit_fills(side, close):
     feed = Feed()
-    gateway = BarGateway(feed)
+    gateway = BarGateway(feed, cost_inputs=ZeroCosts())
     feed.push(replace(Bar(), close=close))
     list(gateway.poll())
     gateway.submit(command(timing="same_close", side=side, type="LIMIT", price=100))
@@ -88,7 +88,7 @@ def test_limit_order_inside_its_limit_fills(side, close):
 
 def test_limit_order_without_a_price_is_rejected():
     feed = Feed()
-    gateway = BarGateway(feed)
+    gateway = BarGateway(feed, cost_inputs=ZeroCosts())
     feed.push(Bar())
     list(gateway.poll())
     gateway.submit(command(timing="same_close", type="LIMIT", price=None))

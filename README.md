@@ -24,3 +24,28 @@ after them; orders still held at the window end are cancelled with `window end`.
 An order may name the orders that must fill first; it is placed only once they have filled at or
 before its own bar, and until then it is not placed and holds no share of the bar's participation
 budget.
+
+`gw-bar` requires a `cost_inputs` object with `cost(symbol, trading_day, at)` and a
+`receipt` containing a `joseph_api.RevisionRecord`. The caller can associate that receipt with
+its input identity; the gateway does not verify a revision or read its files. `at` is each fill's
+actual venue clock. The returned record has `symbol`, `trading_date`, `known_at`, `rate`,
+`fixed_per_lot` and a positive `multiplier`, plus optional `close_rate`, `close_today_rate`,
+`close_fixed_per_lot` and `close_today_fixed_per_lot`. Missing close overrides fall back to the
+corresponding base value. Missing close-today overrides fall back first to the corresponding
+close value, then to the base value. Each field falls back independently; zero is an override. Missing, mismatched, future or
+invalid inputs fail closed. Each fill costs `price × quantity × multiplier × rate + quantity ×
+fixed_per_lot`, rounded individually using decimal arithmetic. The caller supplies the adapter;
+the plugin neither opens a data provider nor reads its configuration.
+
+Both paths apply configured slippage, exchange price limits and any explicit participation cap.
+Without `synthesis`, the order's limit price is also enforced strictly.
+Passing `FillSynthesisConfig` explicitly enables synthetic fills: `greedy` uses
+`fills_per_bar`, while `sample` uses `min_fills`, `max_fills`, `seed`, and
+`price_tolerance_bps`. Sampled prices use the intersection of the tolerance around the
+slippage-adjusted target and the applicable price bounds when feasible. Neither OHLC nor
+sampling can undo configured adverse slippage. Sampled fill times lie
+between order eligibility, the bar's optional `open_time`, and the bar time; when `open_time`
+is absent, the bar time is used. Every synthetic fill reports its actual volume-weighted
+average price deviation and any unmet constraints as a review warning. `fee_decimals` and
+`fee_rounding` configure per-fill rounding (default two decimals, half up). Synthetic
+relaxation is an approximation, not a guarantee of venue execution.

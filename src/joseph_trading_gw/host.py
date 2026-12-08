@@ -1,5 +1,5 @@
 from collections.abc import Callable, Iterator
-from datetime import datetime
+from datetime import date, datetime
 from importlib.metadata import entry_points
 from typing import Any, cast
 
@@ -59,6 +59,17 @@ class _Session:
         if order_id not in self._orders:
             raise GatewayError(f"unknown order {order_id!r}")
         self._plugin.cancel(order_id)
+
+    def estimate_opening_fee(
+        self, *, symbol: str, trading_day: date, at: datetime, price: float, quantity: float
+    ) -> float | None:
+        estimator = getattr(self._plugin, "estimate_opening_fee", None)
+        if estimator is None:
+            return None
+        result = estimator(
+            symbol=symbol, trading_day=trading_day, at=at, price=price, quantity=quantity
+        )
+        return float(result) if result is not None else None
 
     def reports(self) -> Iterator[ExecutionReport]:
         for report in self._plugin.poll():
