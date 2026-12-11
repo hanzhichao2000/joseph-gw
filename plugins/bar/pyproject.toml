@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "joseph-trading-gw-bar"
 version = "0.1.3"
 requires-python = ">=3.11"
-dependencies = ["joseph-trading-gw", "joseph-api @ git+https://github.com/hanzhichao2000/joseph-api.git@a3e7c0a211e6edda1000b33282c20ce90742422f"]
+dependencies = ["joseph-trading-gw", "joseph-api @ git+https://github.com/hanzhichao2000/joseph-api.git@d8d62b59fdae88456ca34804e0791f5ee248802b"]
 
 [project.entry-points."joseph_trading_gw.gateways"]
 gw-bar = "joseph_trading_gw_bar:BarGateway"
